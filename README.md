@@ -28,6 +28,18 @@ Week 2 — XGBoost + threshold tuning.
 - [ ] Adversarial testing toolkit
 - [ ] MLSecOps deployment pipeline
 
+## Status
+
+Week 3 — Live deployment on SageMaker.
+- [x] Environment, IAM least-privilege user, encrypted S3 storage
+- [x] Dataset (ULB Credit Card Fraud, 284k transactions) in encrypted S3
+- [x] Baseline logistic regression: 91.8% recall, PR-AUC 0.719
+- [x] XGBoost: PR-AUC 0.869, threshold tuned to 0.70
+- [x] Terraform infra: customer-managed KMS key + least-privilege SageMaker role
+- [x] Live SageMaker Serverless endpoint serving the model over HTTPS
+- [ ] Adversarial testing toolkit (next)
+- [ ] MLSecOps deployment pipeline
+
 ## Security controls demonstrated so far
 - Dedicated IAM user (no root for daily work)
 - S3 encryption at rest + all public access blocked
@@ -53,3 +65,22 @@ lowering it triples false alarms with no recall gain.
 "predict everything legit" model scores 99.83% accuracy while catching zero fraud.
 Accuracy is meaningless here; PR-AUC and the precision/recall tradeoff are the
 honest scoreboard.
+
+## Deployment
+
+The XGBoost model is served via a **SageMaker Serverless Inference** endpoint —
+pay-per-request, no idle cost. Infrastructure is split deliberately:
+
+- **Terraform** (`infra/`) defines the durable, declarative resources: a
+  customer-managed KMS key (rotation enabled, CloudTrail-logged) and a
+  least-privilege SageMaker execution role scoped to read only the model path
+  in S3, decrypt with the project key, and write its own logs — nothing else.
+- **boto3 scripts** (`scripts/`) handle the deploy/test/teardown lifecycle.
+  Deployment creates the three SageMaker objects explicitly (Model →
+  EndpointConfig → Endpoint).
+
+**Engineering note:** the SageMaker Python SDK v3 deprecated the legacy
+`XGBoostModel`/`Model`/`Predictor` classes, so deployment uses raw boto3 API
+calls instead — version-independent and explicit. Training and serving are
+version-matched (local XGBoost 3.0.5 ↔ SageMaker `3.0-5` container) to avoid
+artifact-loading failures.

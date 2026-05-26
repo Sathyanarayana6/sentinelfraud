@@ -80,10 +80,21 @@ for t in [0.10, 0.30, 0.50, 0.70, 0.90, 0.95, 0.99]:
     rec = tp_t / (tp_t + fn_t) if (tp_t + fn_t) > 0 else 0
     print(f"{t:>10.2f} {prec:>10.3f} {rec:>8.3f} {tp_t:>14} {fp_t:>13}")
 
-# 7. Save the model artifact locally, then to S3
+# 7. Save the model artifact. SageMaker's XGBoost container loads the raw
+#    Booster object, so we extract and save THAT (not the sklearn wrapper).
 import os
 os.makedirs("models", exist_ok=True)
-model_path = "models/xgboost_fraud.json"
-model.save_model(model_path)
-print(f"\nModel saved locally: {model_path}")
-print("Next: upload to S3 with the command below.")
+
+# Extract the underlying Booster from the sklearn-style classifier
+booster = model.get_booster()
+
+# Save in JSON (human-readable, version-portable) for our own use
+booster.save_model("models/xgboost_fraud.json")
+
+# Also save in the EXACT name + format SageMaker's container expects:
+# a file literally named "xgboost-model" (no extension).
+booster.save_model("models/xgboost-model")
+
+print("\nModel saved locally:")
+print("  models/xgboost_fraud.json  (our copy)")
+print("  models/xgboost-model       (SageMaker container format)")
